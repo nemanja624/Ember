@@ -7,7 +7,7 @@ interface CheckResult {
 
 export async function pingMonitor(targetUrl: string, expectedStatus: number, timeoutMs: number): Promise<CheckResult> {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs); // network request is automatically aborted after timeoutMs 
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     const startTime = performance.now();
 
@@ -21,7 +21,7 @@ export async function pingMonitor(targetUrl: string, expectedStatus: number, tim
         });
 
         clearTimeout(timeoutId);
-        
+
         const responseTimeMs = Math.round(performance.now() - startTime);
         const isSuccess = response.status === expectedStatus;
 
@@ -34,9 +34,9 @@ export async function pingMonitor(targetUrl: string, expectedStatus: number, tim
             errorMessage: isSuccess ? null : `Expected status ${expectedStatus}, but got ${response.status}`
         };
     }
-    catch(err: any) {
+    catch (err: any) {
         clearTimeout(timeoutId);
-        
+
         const responseTimeMs = Math.round(performance.now() - startTime);
 
         const isTimeout = err.name === "AbortError";

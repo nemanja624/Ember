@@ -11,15 +11,15 @@ export async function sendWebhookNotification(webhookUrl: string, payload: Notif
 
     const color = isDown ? 15158332 : 3066993;
     const title = isDown
-    ? `🔴 INCIDENT: ${payload.monitorName} is DOWN`
-    : `🟢 RESOLVED: ${payload.monitorName} is BACK UP`;
+        ? `🔴 INCIDENT: ${payload.monitorName} is DOWN`
+        : `🟢 RESOLVED: ${payload.monitorName} is BACK UP`;
 
     const fields = [
         { name: "Target URL", value: payload.targetUrl, inline: true },
-        { name: "Status", value: payload.status, inline: true},
+        { name: "Status", value: payload.status, inline: true },
     ];
 
-    if(payload.responseTimeMs !== undefined) {
+    if (payload.responseTimeMs !== undefined) {
         fields.push({
             name: "Response Time",
             value: `${payload.responseTimeMs}`,
@@ -27,7 +27,7 @@ export async function sendWebhookNotification(webhookUrl: string, payload: Notif
         });
     }
 
-    if(payload.errorMessage) {
+    if (payload.errorMessage) {
         fields.push({
             name: "Error Details",
             value: `\`\`\`${payload.errorMessage}\`\`\``,
@@ -53,11 +53,11 @@ export async function sendWebhookNotification(webhookUrl: string, payload: Notif
             body: JSON.stringify(discordPayload),
         });
 
-        if(!response.ok) {
+        if (!response.ok) {
             console.error(`Webhook could not be sent [${response.status}]: ${response.statusText}`);
         }
     }
-    catch(err) {
+    catch (err) {
         console.error("Error trying to send a webhook notification", err);
     }
 }

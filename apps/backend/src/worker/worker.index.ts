@@ -5,7 +5,7 @@ const TICK_INTERVAL_MS = 5000;
 let isRunning = false;
 
 async function tick() {
-    if(isRunning) {
+    if (isRunning) {
         console.warn("Last cycle is still running, skipping this tick...");
         return;
     }
@@ -15,7 +15,7 @@ async function tick() {
     try {
         await runHealthcheckCycle();
     }
-    catch(err) {
+    catch (err) {
         console.error("Critical error in healthcheck cycle:", err);
     }
     finally {
@@ -38,7 +38,7 @@ async function shutdown(signal: string) {
         console.log("Prisma connection is closed. Process finished successfully.");
         process.exit(0);
     }
-    catch(err) {
+    catch (err) {
         console.error("Error trying to close the connection to database:", err);
         process.exit(1);
     }

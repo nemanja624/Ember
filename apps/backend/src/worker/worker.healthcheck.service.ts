@@ -9,10 +9,10 @@ export async function runHealthcheckCycle() {
         where: {
             isActive: true,
         },
-    }); 
+    });
 
     const monitorsToProcess = activeMonitors.filter((monitor) => {
-        if(!monitor.lastCheckedAt) {
+        if (!monitor.lastCheckedAt) {
             return true;
         }
 
@@ -53,8 +53,8 @@ export async function runHealthcheckCycle() {
                 },
             });
 
-            if(isStatusChanged) {
-                if(newStatus === "DOWN") {
+            if (isStatusChanged) {
+                if (newStatus === "DOWN") {
                     await tx.incident.create({
                         data: {
                             monitorId: monitor.id,
@@ -62,13 +62,13 @@ export async function runHealthcheckCycle() {
                             startedAt: now,
                         },
                     });
-                } else if(newStatus === "UP") {
+                } else if (newStatus === "UP") {
                     const openIncident = await tx.incident.findFirst({
-                        where: { mnitorId: monitor.id, resolvedAt: null },
+                        where: { monitorId: monitor.id, resolvedAt: null },
                         orderBy: { startedAt: "desc" },
                     });
 
-                    if(openIncident) {
+                    if (openIncident) {
                         await tx.incident.update({
                             where: { id: openIncident.id },
                             data: { resolvedAt: now },
@@ -89,5 +89,5 @@ export async function runHealthcheckCycle() {
         }
     });
 
-  await Promise.allSettled(checkPromises);
+    await Promise.allSettled(checkPromises);
 }
