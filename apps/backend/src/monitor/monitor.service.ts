@@ -3,10 +3,13 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { CreateMonitorInput, UpdateMonitorInput } from "./monitor.schema.js";
 
 export async function createMonitor(organizationId: string, input: CreateMonitorInput) {
+    const { webhookUrl, ...rest } = input;
+
     return await prisma.monitor.create({
         data: {
-            ...input,
-            organizationId
+            ...rest,
+            organizationId,
+            webhookUrl: webhookUrl ?? null,
         },
     });
 }
@@ -26,7 +29,7 @@ export async function getMonitorById(organizationId: string, monitorId: string) 
         },
     });
 
-    if(!monitor) {
+    if (!monitor) {
         throw new Error("MONITOR_NOT_FOUND");
     }
 
@@ -38,7 +41,7 @@ export async function updateMonitor(organizationId: string, monitorId: string, i
         where: { id: monitorId, organizationId },
     });
 
-    if(!existingMonitor) {
+    if (!existingMonitor) {
         throw new Error("MONITOR_NOT_FOUND");
     }
 
@@ -57,14 +60,14 @@ export async function deleteMonitor(organizationId: string, monitorId: string) {
         where: { id: monitorId, organizationId },
     });
 
-    if(!existingMonitor) {
+    if (!existingMonitor) {
         throw new Error("MONITOR_NOT_FOUND");
     }
 
     await prisma.monitor.delete({
         where: { id: monitorId },
     });
-    
+
     return { message: "Monitor deleted successfully" };
 }
 

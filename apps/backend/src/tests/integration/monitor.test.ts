@@ -1,11 +1,12 @@
 import { describe, test, beforeEach, afterAll, expect } from "vitest";
+import { resetDatabase } from "../helpers/db.js";
 import request from "supertest";
 import { app } from "../../app.js";
 import { prisma } from "../../shared/prisma.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { signAccessToken } from "../../shared/jwt.js";
 
-// 1. Helper funkcije sa ispravnim Partial sintaksama
+// helper function with correct partial syntax
 async function createTestUser(
   overrides: Partial<Prisma.UserCreateInput> = {}
 ) {
@@ -60,10 +61,7 @@ async function createTestMonitor(
 }
 
 beforeEach(async () => {
-  await prisma.monitor.deleteMany({});
-  await prisma.orgMembership.deleteMany({});
-  await prisma.organization.deleteMany({});
-  await prisma.user.deleteMany({});
+  await resetDatabase();
 });
 
 afterAll(async () => {

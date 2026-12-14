@@ -37,7 +37,7 @@ describe("pingMonitor", () => {
 
   test("returns status DOWN and timeout message when AbortError happens", async () => {
     const timeoutError = new Error("The operation was aborted");
-    timeoutError.name = "TimeoutError";
+    timeoutError.name = "AbortError";
 
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(timeoutError));
 
@@ -45,6 +45,6 @@ describe("pingMonitor", () => {
 
     expect(result.status).toBe("DOWN");
     expect(result.statusCode).toBeNull();
-    expect(result.errorMessage).toBe("The operation was aborted");
+    expect(result.errorMessage).toBe("Request timed out after 1000ms");
   });
 });

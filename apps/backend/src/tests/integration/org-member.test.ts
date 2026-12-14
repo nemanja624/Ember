@@ -1,4 +1,5 @@
 import { describe, test, beforeEach, afterAll, expect } from "vitest";
+import { resetDatabase } from "../helpers/db.js";
 import { prisma } from "../../shared/prisma.js";
 import { getMyOrganization, getOrganizationById, updateOrganization } from "../../org/org.service.js";
 import { addMember, removeMember, updateMemberRole } from "../../org/member.service.js";
@@ -25,10 +26,7 @@ async function createTestOrg(overrides: Partial<Parameters<typeof prisma.organiz
 }
 
 beforeEach(async () => {
-  await prisma.monitor.deleteMany({});
-  await prisma.orgMembership.deleteMany({});
-  await prisma.organization.deleteMany({});
-  await prisma.user.deleteMany({});
+  await resetDatabase();
 });
 
 afterAll(async () => {
@@ -104,7 +102,7 @@ describe("Organization & Member Integration Tests", () => {
       const membership = await addMember(org.id, {
         email: "invite@example.com",
         role: "ADMIN",
-      });
+      }, "OWNER");
 
       expect(membership.userId).toBe(userToInvite.id);
       expect(membership.organizationId).toBe(org.id);
@@ -122,7 +120,7 @@ describe("Organization & Member Integration Tests", () => {
       const org = await createTestOrg({ name: "My Org", slug: "my-org" });
 
       await expect(
-        addMember(org.id, { email: "nonexistent@example.com", role: "MEMBER" })
+        addMember(org.id, { email: "nonexistent@example.com", role: "MEMBER" }, "OWNER")
       ).rejects.toThrow("USER_NOT_FOUND");
     });
 
@@ -136,8 +134,17 @@ describe("Organization & Member Integration Tests", () => {
       });
 
       await expect(
-        addMember(org.id, { email: "member@example.com", role: "MEMBER" })
+        addMember(org.id, { email: "member@example.com", role: "MEMBER" }, "OWNER")
       ).rejects.toThrow("MEMBER_ALREADY_EXISTS");
+    });
+
+    test("should throw error if an ADMIN tries to add an OWNER", async () => {
+      const org = await createTestOrg({ name: "My Org", slug: "my-org" });
+      await createTestUser({ email: "newowner@example.com" });
+
+      await expect(
+        addMember(org.id, { email: "newowner@example.com", role: "OWNER" }, "ADMIN")
+      ).rejects.toThrow("INSUFFICIENT_PRIVILEGES");
     });
   });
 
@@ -150,7 +157,7 @@ describe("Organization & Member Integration Tests", () => {
         data: { userId: user.id, organizationId: org.id, role: "MEMBER" },
       });
 
-      const updated = await updateMemberRole(org.id, user.id, "ADMIN");
+      const updated = await updateMemberRole(org.id, user.id, "ADMIN", "OWNER");
 
       expect(updated.role).toBe("ADMIN");
 
@@ -169,7 +176,7 @@ describe("Organization & Member Integration Tests", () => {
         data: { userId: owner.id, organizationId: org.id, role: "OWNER" },
       });
 
-      await expect(updateMemberRole(org.id, owner.id, "MEMBER")).rejects.toThrow("CANNOT_CHANGE_LAST_OWNER_ROLE");
+      await expect(updateMemberRole(org.id, owner.id, "MEMBER", "OWNER")).rejects.toThrow("CANNOT_CHANGE_LAST_OWNER_ROLE");
     });
 
     test("should allow demoting an OWNER if another OWNER exists", async () => {
@@ -184,9 +191,25 @@ describe("Organization & Member Integration Tests", () => {
         ],
       });
 
-      const updated = await updateMemberRole(org.id, owner1.id, "MEMBER");
+      const updated = await updateMemberRole(org.id, owner1.id, "MEMBER", "OWNER");
 
       expect(updated.role).toBe("MEMBER");
+    });
+
+    test("should throw error when an ADMIN tries to demote an OWNER or promote to OWNER", async () => {
+      const org = await createTestOrg();
+      const owner = await createTestUser();
+      const member = await createTestUser();
+
+      await prisma.orgMembership.createMany({
+        data: [
+          { userId: owner.id, organizationId: org.id, role: "OWNER" },
+          { userId: member.id, organizationId: org.id, role: "MEMBER" },
+        ],
+      });
+
+      await expect(updateMemberRole(org.id, owner.id, "MEMBER", "ADMIN")).rejects.toThrow("INSUFFICIENT_PRIVILEGES");
+      await expect(updateMemberRole(org.id, member.id, "OWNER", "ADMIN")).rejects.toThrow("INSUFFICIENT_PRIVILEGES");
     });
   });
 
@@ -199,7 +222,7 @@ describe("Organization & Member Integration Tests", () => {
         data: { userId: user.id, organizationId: org.id, role: "MEMBER" },
       });
 
-      const result = await removeMember(org.id, user.id);
+      const result = await removeMember(org.id, user.id, "OWNER");
 
       expect(result.message).toBe("Member removed successfully");
 
@@ -209,15 +232,15 @@ describe("Organization & Member Integration Tests", () => {
 
       expect(membershipInDb).toBeNull();
     });
-    
+
     test("should throw error if membership is not found", async () => {
       const org = await createTestOrg();
       const user = await createTestUser();
 
-      await expect(removeMember(org.id, user.id)).rejects.toThrow("MEMBERSHIP_NOT_FOUND");
+      await expect(removeMember(org.id, user.id, "OWNER")).rejects.toThrow("MEMBERSHIP_NOT_FOUND");
     });
 
-    test("should successfully remove a non-owner member", async () => {
+    test("should throw error when attempting to remove the last OWNER", async () => {
       const org = await createTestOrg();
       const owner = await createTestUser();
 
@@ -225,7 +248,18 @@ describe("Organization & Member Integration Tests", () => {
         data: { userId: owner.id, organizationId: org.id, role: "OWNER" },
       });
 
-      await expect(removeMember(org.id, owner.id)).rejects.toThrow("CANNOT_REMOVE_LAST_OWNER");
+      await expect(removeMember(org.id, owner.id, "OWNER")).rejects.toThrow("CANNOT_REMOVE_LAST_OWNER");
+    });
+
+    test("should throw error when an ADMIN tries to remove an OWNER", async () => {
+      const org = await createTestOrg();
+      const owner = await createTestUser();
+
+      await prisma.orgMembership.create({
+        data: { userId: owner.id, organizationId: org.id, role: "OWNER" },
+      });
+
+      await expect(removeMember(org.id, owner.id, "ADMIN")).rejects.toThrow("INSUFFICIENT_PRIVILEGES");
     });
   });
 });

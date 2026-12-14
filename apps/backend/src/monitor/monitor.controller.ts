@@ -1,6 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { createMonitorSchema, updateMonitorSchema } from "./monitor.schema.js";
-import * as monitorService from "./monitor.service.js"; 
+import * as monitorService from "./monitor.service.js";
 
 export async function createMonitor(req: Request, res: Response, next: NextFunction) {
     try { 
@@ -10,8 +9,7 @@ export async function createMonitor(req: Request, res: Response, next: NextFunct
             throw new Error("ORGANIZATION_ID_REQUIRED");
         }
 
-        const input = createMonitorSchema.parse(req.body);
-        const monitor = await monitorService.createMonitor(organizationId, input);
+        const monitor = await monitorService.createMonitor(organizationId, req.body);
 
         res.status(201).json({ data: monitor });
     }
@@ -62,8 +60,7 @@ export async function updateMonitor(req: Request, res: Response, next: NextFunct
             throw new Error("INVALID_PARAMETERS");
         }
 
-        const input = updateMonitorSchema.parse(req.body);
-        const monitor = await monitorService.updateMonitor(organizationId, monitorId, input);
+        const monitor = await monitorService.updateMonitor(organizationId, monitorId, req.body);
 
         res.json({ data: monitor });
     }

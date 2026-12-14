@@ -4,9 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx watch src/server.js",
-    "test": "vitest",
-    "test:run": "vitest run",
+    "dev": "tsx watch src/server.ts",
+    "worker:dev": "tsx watch src/worker/worker.index.ts",
+    "worker": "tsx src/worker/worker.index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:db:push": "dotenv -e .env.test -- prisma db push",
     "test:integration": "pnpm test:db:push && vitest run --no-file-parallelism"
   },

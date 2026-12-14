@@ -1,6 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
 import * as organizationService from "./org.service.js";
-import * as memberService from "./member.service.js";
 
 export async function userOrganizations(req: Request, res: Response, next: NextFunction) {
     try {
@@ -10,7 +9,7 @@ export async function userOrganizations(req: Request, res: Response, next: NextF
 
         return res.status(200).json({ data: organizations });
     }
-    catch(err) {
+    catch (err) {
         next(err);
     }
 }
@@ -23,7 +22,7 @@ export async function organizationById(req: Request, res: Response, next: NextFu
 
         return res.status(200).json({ data: org });
     }
-    catch(err) {
+    catch (err) {
         next(err);
     }
 }
@@ -37,7 +36,7 @@ export async function createOrganization(req: Request, res: Response, next: Next
 
         return res.status(201).json({ data: organization });
     }
-    catch(err) {
+    catch (err) {
         next(err);
     }
 }
@@ -50,20 +49,7 @@ export async function updateOrganization(req: Request, res: Response, next: Next
 
         return res.status(200).json({ data: updated });
     }
-    catch(err) {
-        next(err);
-    }
-}
-
-export async function inviteMember(req: Request, res: Response, next: NextFunction) {
-    try {
-        const organizationId = req.params.id as string;
-
-        const membership = await memberService.addMember(organizationId, req.body);
-        
-        return res.status(201).json({ data: membership });
-    }
-    catch(err) {
+    catch (err) {
         next(err);
     }
 }

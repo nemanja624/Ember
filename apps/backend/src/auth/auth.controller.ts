@@ -70,7 +70,7 @@ export function refresh(req: Request, res: Response, next: NextFunction) {
             sameSite: "lax",
         });
 
-        res.status(200).json({ data: accessToken });
+        return res.status(200).json({ data: { accessToken } });
     }
     catch(err) {
         next(err);

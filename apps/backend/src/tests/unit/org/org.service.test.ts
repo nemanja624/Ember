@@ -17,10 +17,7 @@ beforeEach(() => {
 
 describe("getMyOrganization", () => {
     test("throws USER_HAS_NO_ORGANIZATION if organization is not found", async () => {
-        prismaMock.orgMembership.findFirst.mockResolvedValue(null);
         prismaMock.orgMembership.findUnique.mockResolvedValue(null);
-        prismaMock.organization.findFirst.mockResolvedValue(null);
-        prismaMock.organization.findUnique.mockResolvedValue(null);
 
         await expect(getMyOrganization("non-existent-user-id", "org-123")).rejects.toThrow("USER_HAS_NO_ORGANIZATION");
     });
@@ -31,7 +28,6 @@ describe("getMyOrganization", () => {
             name: "Acme Corp",
             slug: "acme-corp",
             createdAt: new Date(),
-            updatedAt: new Date(),
         };
 
         const fakeMembership = {
@@ -41,11 +37,7 @@ describe("getMyOrganization", () => {
             organization: fakeOrg,
         };
 
-        // Mockujemo i findFirst i findUnique za obojicu (orgMembership i organization)
-        prismaMock.orgMembership.findFirst.mockResolvedValue(fakeMembership as any);
         prismaMock.orgMembership.findUnique.mockResolvedValue(fakeMembership as any);
-        prismaMock.organization.findFirst.mockResolvedValue(fakeOrg as any);
-        prismaMock.organization.findUnique.mockResolvedValue(fakeOrg as any);
 
         const result = await getMyOrganization("user-123", "org-123");
 
@@ -117,10 +109,15 @@ describe("updateOrganization", () => {
 });
 
 describe("inviteMember", () => {
+    test("throws INSUFFICIENT_PRIVILEGES if an ADMIN tries to add an OWNER", async () => {
+        await expect(addMember("org-123", { email: "newowner@example.com", role: "OWNER" }, "ADMIN"))
+            .rejects.toThrow("INSUFFICIENT_PRIVILEGES");
+    });
+
     test("throws USER_NOT_FOUND if no user exists with the provided email", async () => {
         prismaMock.user.findUnique.mockResolvedValue(null);
 
-        await expect(addMember("org-123", { email: "missing@example.com", role: "ADMIN" }))
+        await expect(addMember("org-123", { email: "missing@example.com", role: "ADMIN" }, "OWNER"))
             .rejects.toThrow("USER_NOT_FOUND");
 
         expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
@@ -133,15 +130,17 @@ describe("inviteMember", () => {
         const fakeMembership = { id: "m1", userId: "u1", organizationId: "o1", role: "MEMBER" };
 
         prismaMock.user.findUnique.mockResolvedValue(fakeUser as any);
-        prismaMock.orgMembership.findFirst.mockResolvedValue(fakeMembership as any);
+        prismaMock.orgMembership.findUnique.mockResolvedValue(fakeMembership as any);
 
-        await expect(addMember("o1", { email: "existing@example.com", role: "ADMIN" }))
+        await expect(addMember("o1", { email: "existing@example.com", role: "ADMIN" }, "OWNER"))
             .rejects.toThrow("MEMBER_ALREADY_EXISTS");
 
-        expect(prismaMock.orgMembership.findFirst).toHaveBeenCalledWith({
+        expect(prismaMock.orgMembership.findUnique).toHaveBeenCalledWith({
             where: {
-                userId: "u1",
-                organizationId: "o1",
+                organizationId_userId: {
+                    organizationId: "o1",
+                    userId: "u1",
+                },
             },
         });
     });
@@ -156,13 +155,13 @@ describe("inviteMember", () => {
         };
 
         prismaMock.user.findUnique.mockResolvedValue(fakeUser as any);
-        prismaMock.orgMembership.findFirst.mockResolvedValue(null);
+        prismaMock.orgMembership.findUnique.mockResolvedValue(null);
         prismaMock.orgMembership.create.mockResolvedValue(createdMembership as any);
 
         const result = await addMember("o1", {
             email: "newmember@example.com",
             role: "ADMIN",
-        });
+        }, "OWNER");
 
         expect(result).toEqual(createdMembership);
         expect(prismaMock.orgMembership.create).toHaveBeenCalledWith({

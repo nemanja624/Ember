@@ -1,0 +1,10 @@
+import { prisma } from "../../shared/prisma.js";
+
+export async function resetDatabase() {
+    await prisma.incident.deleteMany({});
+    await prisma.monitorCheck.deleteMany({});
+    await prisma.monitor.deleteMany({});
+    await prisma.orgMembership.deleteMany({});
+    await prisma.organization.deleteMany({});
+    await prisma.user.deleteMany({});
+}

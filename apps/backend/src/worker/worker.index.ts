@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { prisma } from "../shared/prisma.js";
 import { runHealthcheckCycle } from "./worker.healthcheck.service.js";
 
