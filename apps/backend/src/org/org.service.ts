@@ -14,7 +14,7 @@ export async function getMyOrganization(userId: string, organizationId: string) 
         },
     });
 
-    if(!membership) {
+    if (!membership) {
         throw new Error("USER_HAS_NO_ORGANIZATION");
     }
 
@@ -62,8 +62,8 @@ export async function getOrganizationById(orgId: string) {
         },
     });
 
-    if(!org) {
-        throw new Error("ORGANIZATION_NOT_FOUND"); // added to error-handler
+    if (!org) {
+        throw new Error("ORGANIZATION_NOT_FOUND");
     }
 
     return org;
@@ -80,7 +80,6 @@ export async function createOrganization(userId: string, name: string) {
                 create: {
                     userId,
                     role: "OWNER",
-                    
                 },
             },
         },
@@ -104,7 +103,7 @@ export async function createOrganization(userId: string, name: string) {
 export async function updateOrganization(orgId: string, data: UpdateOrgInput) {
     const updateData: Record<string, any> = {};
 
-    if(data.name !== undefined) {
+    if (data.name !== undefined) {
         updateData.name = data.name;
     }
 

@@ -4,9 +4,9 @@ const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET!;
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET!;
 
 // fail-early pattern
-if(!JWT_ACCESS_SECRET || !JWT_REFRESH_SECRET) {
+if (!JWT_ACCESS_SECRET || !JWT_REFRESH_SECRET) {
     throw new Error("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must both be set in .env");
-} 
+}
 
 export type TokenPayload = {
     userId: string,
@@ -29,7 +29,7 @@ export function signRefreshToken(payload: TokenPayload) {
 export function verifyAccessToken(token: string) {
     const decoded = jwt.verify(token, JWT_ACCESS_SECRET);
 
-    if(typeof decoded === "string") {
+    if (typeof decoded === "string") {
         throw new Error("Invalid token payload");
     }
 
@@ -39,7 +39,7 @@ export function verifyAccessToken(token: string) {
 export function verifyRefreshToken(token: string) {
     const decoded = jwt.verify(token, JWT_REFRESH_SECRET);
 
-    if(typeof decoded === "string") {
+    if (typeof decoded === "string") {
         throw new Error("Invalid token payload");
     }
 
