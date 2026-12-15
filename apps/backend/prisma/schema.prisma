@@ -13,41 +13,61 @@ datasource db {
 }
 
 model Organization {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now())
 
   memberships OrgMembership[]
   monitors    Monitor[]
+  invitations OrgInvitation[]
 
   @@map("organizations")
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  name         String
-  createdAt    DateTime @default(now())
+  id              String   @id @default(cuid())
+  email           String   @unique
+  passwordHash    String
+  name            String
+  createdAt       DateTime @default(now())
 
-  memberships OrgMembership[]
+  memberships     OrgMembership[]
+  sentInvitations OrgInvitations[]
 
   @@map("users")
 }
 
 model OrgMembership {
-  id     String  @id @default(cuid())
-  role   OrgRole @default(MEMBER)
+  id             String  @id @default(cuid())
+  role           OrgRole @default(MEMBER)
   organizationId String
-  userId String
+  userId         String
 
   organization   Organization @relation(fields: [organizationId], references: [id])
 
-  user   User   @relation(fields: [userId], references: [id])
+  user   User    @relation(fields: [userId], references: [id])
 
   @@unique([organizationId, userId])
   @@map("org_memberships")
+}
+
+model OrgInvitation {
+  id                String      @id @default(cuid())
+  email             String
+  role              OrgRole     @default(MEMBER)
+  token             String      @unique
+  organizationId    String      
+  invitedById       String
+  expiresAt         DateTime    
+  acceptedAt        DateTime?
+  createdAt         DateTime    @default(now())
+
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy         User         @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([organizationIdd, email])
+  @@map("org_invitations")
 }
 
 model Monitor {
@@ -67,17 +87,17 @@ model Monitor {
 
   organization    Organization   @relation(fields: [organizationId], references: [id])
   checks          MonitorCheck[]
-  incidents        Incident[]
+  incidents       Incident[]
   
   @@map("monitors")  
 }
 
 model MonitorCheck {
   id             String   @id @default(cuid())
-  monitorId      String
+  monitorId      String        
   statusCode     Int?
   responseTimeMs Int
-  status         String   // "UP" ili "DOWN"
+  status         String   
   errorMessage   String?
   createdAt      DateTime @default(now())
 
