@@ -33,7 +33,7 @@ model User {
   createdAt       DateTime @default(now())
 
   memberships     OrgMembership[]
-  sentInvitations OrgInvitations[]
+  sentInvitations OrgInvitation[]
 
   @@map("users")
 }
@@ -66,7 +66,7 @@ model OrgInvitation {
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invitedBy         User         @relation(fields: [invitedById], references: [id], onDelete: Cascade)
 
-  @@index([organizationIdd, email])
+  @@index([organizationId, email])
   @@map("org_invitations")
 }
 
