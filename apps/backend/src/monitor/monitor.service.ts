@@ -71,3 +71,27 @@ export async function deleteMonitor(organizationId: string, monitorId: string) {
     return { message: "Monitor deleted successfully" };
 }
 
+export async function getMonitorChecks(organizationId: string, monitorId: string, limit: number) {
+    await getMonitorById(organizationId, monitorId);
+
+    const checks = await prisma.monitorCheck.findMany({
+        where: { monitorId },
+        orderBy: { createdAt: "desc" },
+        take: limit,
+    });
+
+    const totalChecks = checks.length;
+    const upChecks = checks.filter((c) => c.status === "UP").length;
+    const uptimePercentage = totalChecks > 0 ? Number(((upChecks / totalChecks) * 100).toFixed(2)) : null;
+    const avgResponseTimeMs = totalChecks > 0 ? Math.round(checks.reduce((sum, c) => sum + c.responseTimeMs, 0) / totalChecks) : null;
+
+    return {
+        checks,
+        summary: {
+            totalChecks,
+            uptimePercentage,
+            avgResponseTimeMs,
+        },
+    };
+}
+ 
