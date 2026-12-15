@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import * as monitorService from "./monitor.service.js";
+import { getMonitorChecksQuerySchema } from "./monitor.schema.js";
 
 export async function createMonitor(req: Request, res: Response, next: NextFunction) {
     try { 
@@ -78,6 +79,24 @@ export async function deleteMonitor(req: Request, res: Response, next: NextFunct
         }
 
         const result = await monitorService.deleteMonitor(organizationId, monitorId);
+
+        res.json({ data: result });
+    }
+    catch(err) {
+        next(err);
+    }
+}
+
+export async function getMonitorChecks(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { organizationId, monitorId } = req.params;
+
+        if (typeof(organizationId) !== "string" || typeof(monitorId) !== "string") {
+            throw new Error("INVALID_PARAMETERS");
+        }
+
+        const { limit } = getMonitorChecksQuerySchema.parse(req.query);
+        const result = await monitorService.getMonitorChecks(organizationId, monitorId, limit);
 
         res.json({ data: result });
     }
