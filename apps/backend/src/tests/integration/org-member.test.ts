@@ -1,8 +1,18 @@
 import { describe, test, beforeEach, afterAll, expect } from "vitest";
+import request from "supertest";
+import { app } from "../../app.js";
 import { resetDatabase } from "../helpers/db.js";
 import { prisma } from "../../shared/prisma.js";
+import { signAccessToken } from "../../shared/jwt.js";
 import { getMyOrganization, getOrganizationById, updateOrganization } from "../../org/org.service.js";
-import { addMember, removeMember, updateMemberRole } from "../../org/member.service.js";
+import {
+  acceptInvitation,
+  getPendingInvitations,
+  inviteMember,
+  removeMember,
+  revokeInvitation,
+  updateMemberRole,
+} from "../../org/member.service.js";
 
 async function createTestUser(overrides: Partial<Parameters<typeof prisma.user.create>[0]["data"]> = {}) {
   return await prisma.user.create({
@@ -90,43 +100,70 @@ describe("Organization & Member Integration Tests", () => {
     });
   });
 
-  describe("Member Service (inviteMember)", () => {
-    test("should successfully invite an existing user to an organization", async () => {
+  describe("Member Service (inviteMember & acceptInvitation)", () => {
+    test("should create an invitation and allow the invited user to accept it", async () => {
       const org = await createTestOrg({ name: "Invite Org", slug: "invite-org" });
+      const owner = await createTestUser({ email: "owner@example.com", name: "Owner" });
+      const invitedUser = await createTestUser({ email: "invite@example.com", name: "Invite Me" });
 
-      const userToInvite = await createTestUser({
-        email: "invite@example.com",
-        name: "Invite Me",
+      await prisma.orgMembership.create({
+        data: { userId: owner.id, organizationId: org.id, role: "OWNER" },
       });
 
-      const membership = await addMember(org.id, {
+      const invitation = await inviteMember(org.id, owner.id, {
         email: "invite@example.com",
         role: "ADMIN",
       }, "OWNER");
 
-      expect(membership.userId).toBe(userToInvite.id);
+      expect(invitation.email).toBe("invite@example.com");
+      expect(invitation.role).toBe("ADMIN");
+      expect(invitation.token).toBeTypeOf("string");
+      expect(invitation.acceptedAt).toBeNull();
+
+      const pending = await getPendingInvitations(org.id);
+      expect(pending).toHaveLength(1);
+
+      const membership = await acceptInvitation(invitedUser.id, invitation.token);
+      expect(membership.userId).toBe(invitedUser.id);
       expect(membership.organizationId).toBe(org.id);
       expect(membership.role).toBe("ADMIN");
 
-      const membershipInDb = await prisma.orgMembership.findFirst({
-        where: { userId: userToInvite.id, organizationId: org.id },
+      const updatedInvitation = await prisma.orgInvitation.findUnique({
+        where: { id: invitation.id },
       });
+      expect(updatedInvitation?.acceptedAt).not.toBeNull();
 
-      expect(membershipInDb).not.toBeNull();
-      expect(membershipInDb?.role).toBe("ADMIN");
+      const pendingAfter = await getPendingInvitations(org.id);
+      expect(pendingAfter).toHaveLength(0);
     });
 
-    test("should throw error if trying to invite a user that does not exist", async () => {
+    test("should create an invitation even if the invited email has not registered yet", async () => {
       const org = await createTestOrg({ name: "My Org", slug: "my-org" });
+      const owner = await createTestUser({ email: "owner@example.com" });
+
+      const invitation = await inviteMember(org.id, owner.id, {
+        email: "future-user@example.com",
+        role: "MEMBER",
+      }, "OWNER");
+
+      expect(invitation.email).toBe("future-user@example.com");
+      expect(invitation.acceptedAt).toBeNull();
+    });
+
+    test("should throw INVITATION_ALREADY_EXISTS if an active invitation already exists", async () => {
+      const org = await createTestOrg({ name: "My Org", slug: "my-org" });
+      const owner = await createTestUser({ email: "owner@example.com" });
+
+      await inviteMember(org.id, owner.id, { email: "pending@example.com", role: "MEMBER" }, "OWNER");
 
       await expect(
-        addMember(org.id, { email: "nonexistent@example.com", role: "MEMBER" }, "OWNER")
-      ).rejects.toThrow("USER_NOT_FOUND");
+        inviteMember(org.id, owner.id, { email: "pending@example.com", role: "MEMBER" }, "OWNER")
+      ).rejects.toThrow("INVITATION_ALREADY_EXISTS");
     });
 
-    test("should throw error if user is already a member", async () => {
+    test("should throw MEMBER_ALREADY_EXISTS if user is already a member", async () => {
       const org = await createTestOrg({ name: "My Org", slug: "my-org" });
-
+      const owner = await createTestUser({ email: "owner@example.com" });
       const user = await createTestUser({ email: "member@example.com" });
 
       await prisma.orgMembership.create({
@@ -134,17 +171,84 @@ describe("Organization & Member Integration Tests", () => {
       });
 
       await expect(
-        addMember(org.id, { email: "member@example.com", role: "MEMBER" }, "OWNER")
+        inviteMember(org.id, owner.id, { email: "member@example.com", role: "MEMBER" }, "OWNER")
       ).rejects.toThrow("MEMBER_ALREADY_EXISTS");
     });
 
-    test("should throw error if an ADMIN tries to add an OWNER", async () => {
+    test("should throw INSUFFICIENT_PRIVILEGES if an ADMIN tries to invite an OWNER", async () => {
       const org = await createTestOrg({ name: "My Org", slug: "my-org" });
-      await createTestUser({ email: "newowner@example.com" });
+      const admin = await createTestUser({ email: "admin@example.com" });
 
       await expect(
-        addMember(org.id, { email: "newowner@example.com", role: "OWNER" }, "ADMIN")
+        inviteMember(org.id, admin.id, { email: "newowner@example.com", role: "OWNER" }, "ADMIN")
       ).rejects.toThrow("INSUFFICIENT_PRIVILEGES");
+    });
+
+    test("should reject accepting an invitation with a mismatched email", async () => {
+      const org = await createTestOrg();
+      const owner = await createTestUser({ email: "owner@example.com" });
+      const wrongUser = await createTestUser({ email: "wrong@example.com" });
+
+      const invitation = await inviteMember(org.id, owner.id, {
+        email: "right@example.com",
+        role: "MEMBER",
+      }, "OWNER");
+
+      await expect(acceptInvitation(wrongUser.id, invitation.token)).rejects.toThrow("INVITATION_EMAIL_MISMATCH");
+    });
+
+    test("should allow revoking a pending invitation", async () => {
+      const org = await createTestOrg();
+      const owner = await createTestUser({ email: "owner@example.com" });
+
+      const invitation = await inviteMember(org.id, owner.id, {
+        email: "revoke@example.com",
+        role: "VIEWER",
+      }, "OWNER");
+
+      const res = await revokeInvitation(org.id, invitation.id);
+      expect(res.message).toBe("Invitation revoked successfully");
+
+      await expect(acceptInvitation(owner.id, invitation.token)).rejects.toThrow("INVITATION_NOT_FOUND");
+    });
+
+    test("HTTP flow: POST /org/:id/invitations and POST /org/invitations/accept", async () => {
+      const org = await createTestOrg();
+      const owner = await createTestUser({ email: "owner@example.com" });
+      const invitee = await createTestUser({ email: "invitee@example.com" });
+
+      await prisma.orgMembership.create({
+        data: { userId: owner.id, organizationId: org.id, role: "OWNER" },
+      });
+
+      const ownerToken = signAccessToken({
+        userId: owner.id,
+        organizationId: org.id,
+        role: "OWNER",
+      });
+
+      const inviteeToken = signAccessToken({
+        userId: invitee.id,
+        organizationId: org.id,
+        role: "VIEWER",
+      });
+
+      const inviteRes = await request(app)
+        .post(`/org/${org.id}/invitations`)
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .send({ email: "invitee@example.com", role: "MEMBER" });
+
+      expect(inviteRes.status).toBe(201);
+      expect(inviteRes.body.data.token).toBeTypeOf("string");
+
+      const acceptRes = await request(app)
+        .post("/org/invitations/accept")
+        .set("Authorization", `Bearer ${inviteeToken}`)
+        .send({ token: inviteRes.body.data.token });
+
+      expect(acceptRes.status).toBe(200);
+      expect(acceptRes.body.data.role).toBe("MEMBER");
+      expect(acceptRes.body.data.userId).toBe(invitee.id);
     });
   });
 
