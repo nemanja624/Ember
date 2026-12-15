@@ -25,6 +25,7 @@ const ERROR_STATUS_MAP: Record<string, number> = {
   CANNOT_REMOVE_LAST_OWNER: 400,
   MONITOR_NOT_FOUND: 404,
   INVALID_PARAMETERS: 400,
+  INCIDENT_NOT_FOUND: 404,
 };
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {

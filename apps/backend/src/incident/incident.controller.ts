@@ -20,7 +20,7 @@ export async function getIncidents(req: Request, res: Response, next: NextFuncti
     }
 }
 
-export async function getIncidentsById(req: Request, res: Response, next: NextFunction) {
+export async function getIncidentById(req: Request, res: Response, next: NextFunction) {
     try {
         const { organizationId, incidentId } = req.params;
 

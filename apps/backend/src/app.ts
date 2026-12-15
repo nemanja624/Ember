@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import { authRouter } from "./auth/auth.routes.js";
+import incidentRouter from "./incident/incident.routes.js";
 import { errorHandler } from "./shared/errorHandler.js";
 import cookieParser from "cookie-parser";
 import "dotenv/config";
@@ -13,4 +14,5 @@ app.use(cookieParser());
 app.use("/api/auth", authRouter);
 app.use("/org", orgRouter);
 app.use("/organizations/:organizationId/monitors", monitorRouter)
+app.use("/organizations/:organizationId/incidents", incidentRouter);
 app.use(errorHandler);
