@@ -4,6 +4,7 @@ export async function resetDatabase() {
     await prisma.incident.deleteMany({});
     await prisma.monitorCheck.deleteMany({});
     await prisma.monitor.deleteMany({});
+    await prisma.orgInvitation.deleteMany({});
     await prisma.orgMembership.deleteMany({});
     await prisma.organization.deleteMany({});
     await prisma.user.deleteMany({});
