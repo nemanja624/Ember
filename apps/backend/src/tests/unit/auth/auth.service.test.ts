@@ -114,7 +114,6 @@ describe("loginUser", () => {
         vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
 
         await expect(loginUser("a@b.com", "password123")).rejects.toThrow("USER_HAS_NO_ORGANIZATION");
-        await expect(redis.set).toHaveBeenCalledOnce();
     });
 
     test("returns an access and refresh token on successful login", async () => {
@@ -130,6 +129,7 @@ describe("loginUser", () => {
         const result = await loginUser("a@b.com", "password123");
 
         expect(result).toEqual({ accessToken: "access-token-123", refreshToken: "refresh-token-123" }); 
+        expect(redis.set).toHaveBeenCalledOnce();
     });
 
     test("issues a new access and refresh token from a valid refresh token", async () => {
@@ -137,7 +137,7 @@ describe("loginUser", () => {
         vi.mocked(redis.get).mockResolvedValue("u1");
         vi.mocked(issueTokenPair).mockReturnValue({ accessToken: "new-access", refreshToken: "new-refresh" });
 
-        const tokens = refreshTokens("old-refresh-token");
+        const tokens = await refreshTokens("old-refresh-token");
 
         expect(tokens).toEqual({ accessToken: "new-access", refreshToken: "new-refresh" });
         expect(redis.del).toHaveBeenCalledOnce();
