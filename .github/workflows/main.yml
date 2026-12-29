@@ -1,16 +1,12 @@
-name: CI 
+name: CI
 
 on:
   push:
     branches:
       - main
-      - master
-      - develop
   pull_request:
     branches:
       - main
-      - master
-      - develop
 
 jobs:
   backend:
@@ -31,8 +27,19 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     env:
       DATABASE_URL: "postgresql://lebron:lbj6kd35kb24dw3@localhost:5432/ember?schema=public"
+      REDIS_URL: "redis://localhost:6379"
       JWT_ACCESS_SECRET: ci_access_secret_placeholder_12345
       JWT_REFRESH_SECRET: ci_refresh_secret_placeholder_12345
 
