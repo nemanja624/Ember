@@ -15,5 +15,5 @@ router.post("/", requireOrgRole("OWNER", "ADMIN", "MEMBER"), validate(createMoni
 router.get("/:monitorId", requireOrgRole("OWNER", "ADMIN", "MEMBER", "VIEWER"), getMonitorById);
 router.patch("/:monitorId", requireOrgRole("OWNER", "ADMIN", "MEMBER"), validate(updateMonitorSchema), updateMonitor);
 router.delete("/:monitorId", requireOrgRole("OWNER", "ADMIN"), deleteMonitor);
-router.get("/monitors/:monitorId/checks", requireOrgRole("OWNER", "ADMIN", "MEMBER", "VIEWER"), getMonitorChecks);
+router.get("/:monitorId/checks", requireOrgRole("OWNER", "ADMIN", "MEMBER", "VIEWER"), getMonitorChecks);
 export default router;
