@@ -5,10 +5,19 @@ import { PrismaClient } from "../../../../generated/prisma/client.js";
 import { prisma } from "../../../shared/prisma.js";
 import { loginUser, refreshTokens, registerUser } from "../../../auth/auth.service.js";
 import { issueTokenPair, verifyRefreshToken } from "../../../shared/jwt.js";
+import { redis } from "../../../shared/redis.js";
 
 // creates a fake object that acts as PrismaClient
 vi.mock("../../../shared/prisma.js", () => ({
     prisma: mockDeep<PrismaClient>(),
+}));
+
+vi.mock("../../../shared/redis.js", () => ({
+    redis: {
+        set: vi.fn(),
+        get: vi.fn(),
+        del: vi.fn(),
+    },
 }));
 
 vi.mock("bcrypt");
@@ -105,6 +114,7 @@ describe("loginUser", () => {
         vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
 
         await expect(loginUser("a@b.com", "password123")).rejects.toThrow("USER_HAS_NO_ORGANIZATION");
+        await expect(redis.set).toHaveBeenCalledOnce();
     });
 
     test("returns an access and refresh token on successful login", async () => {
@@ -124,10 +134,20 @@ describe("loginUser", () => {
 
     test("issues a new access and refresh token from a valid refresh token", async () => {
         vi.mocked(verifyRefreshToken).mockReturnValue({ userId: "u1", organizationId: "o1", role: "OWNER" });
+        vi.mocked(redis.get).mockResolvedValue("u1");
         vi.mocked(issueTokenPair).mockReturnValue({ accessToken: "new-access", refreshToken: "new-refresh" });
 
         const tokens = refreshTokens("old-refresh-token");
 
         expect(tokens).toEqual({ accessToken: "new-access", refreshToken: "new-refresh" });
+        expect(redis.del).toHaveBeenCalledOnce();
+        expect(redis.set).toHaveBeenCalledOnce();
+    });
+
+    test("throws REFRESH_TOKEN_INVALID if refresh token is not in redis", async () => {
+        vi.mocked(verifyRefreshToken).mockReturnValue({ userId: "u1", organizationId: "o1", role: "OWNER" });
+        vi.mocked(redis.get).mockResolvedValue(null);
+
+        await expect(refreshTokens("revoked-refresh-token")).rejects.toThrow("REFRESH_TOKEN_INVALID");
     });
 });
