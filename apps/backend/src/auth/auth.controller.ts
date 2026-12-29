@@ -54,7 +54,7 @@ export async function getUserInfo(req: Request, res: Response, next: NextFunctio
     }
 }
 
-export function refresh(req: Request, res: Response, next: NextFunction) {
+export async function refresh(req: Request, res: Response, next: NextFunction) {
     try {
         const token = req.cookies?.refreshToken;
 
@@ -62,7 +62,7 @@ export function refresh(req: Request, res: Response, next: NextFunction) {
             throw new Error("REFRESH_TOKEN_INVALID");
         }
 
-        const { accessToken, refreshToken } = authService.refreshTokens(token);
+        const { accessToken, refreshToken } = await authService.refreshTokens(token);
 
         res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
@@ -77,16 +77,18 @@ export function refresh(req: Request, res: Response, next: NextFunction) {
     }
 }
 
-export function logout(req: Request, res: Response) {
-    res.clearCookie("refreshToken", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-    });
+export async function logout(req: Request, res: Response, next: NextFunction) {
+    try {
+        await authService.logoutUser(req.cookies?.refreshToken);
+        
+        res.clearCookie("refreshToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+        });
 
-    return res.status(200).json({
-        data: {
-            message: "Logged out successfully",
-        },
-    });
+        return res.status(200).json({ data: { message: "Logged out successfully" } });
+    } catch (err) {
+        next(err);
+    }
 }

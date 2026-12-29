@@ -8,7 +8,7 @@ export const redis = new Redis(redisUrl, {
 });
 
 redis.on("error", (err) => {
-    console.error("Reddis connection error", err.message);
+    console.error("Redis connection error", err.message);
 });
 
 
