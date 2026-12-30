@@ -2,8 +2,9 @@ import { prisma } from "../shared/prisma.js";
 import { pingMonitor } from "./worker.checker.js";
 import { sendWebhookNotification } from "./notifier.service.js";
 import { invalidateMonitorCache } from "../monitor/monitor.service.js";
+import { monitorQueue } from "./monitor.queue.js";
 
-export async function runHealthcheckCycle() {
+export async function enqueueDueMonitors() {
     const now = new Date();
 
     const activeMonitors = await prisma.monitor.findMany({
@@ -24,73 +25,90 @@ export async function runHealthcheckCycle() {
         return now >= nextCheckDue;
     });
 
-    const checkPromises = monitorsToProcess.map(async (monitor) => {
-        const result = await pingMonitor(
-            monitor.target,
-            monitor.expectedStatus,
-            monitor.timeoutMs,
-        );
+    await Promise.allSettled(
+        monitorsToProcess.map((monitor) =>
+            monitorQueue.add(
+                "check-monitor",
+                { monitorId: monitor.id },
+                { jobId: monitor.id },
+            )
+        )
+    );
+}
 
-        const previousStatus = monitor.status;
-        const newStatus = result.status;
-        const isStatusChanged = previousStatus !== newStatus && previousStatus !== "UNKNOWN";
+export async function processMonitorCheck(monitorId: string) {
+    const monitor = await prisma.monitor.findUnique({
+        where: { id: monitorId },
+    });
 
-        await prisma.$transaction(async (tx) => {
-            await tx.monitorCheck.create({
-                data: {
-                    monitorId: monitor.id,
-                    statusCode: result.statusCode,
-                    responseTimeMs: result.responseTimeMs,
-                    status: newStatus,
-                    errorMessage: result.errorMessage,
-                },
-            });
+    if (!monitor || !monitor.isActive) {
+        return;
+    } 
 
-            await tx.monitor.update({
-                where: { id: monitor.id },
-                data: {
-                    status: newStatus,
-                    lastCheckedAt: now,
-                },
-            });
+    const now = new Date();
+    const result = await pingMonitor(
+        monitor.target,
+        monitor.expectedStatus,
+        monitor.timeoutMs,
+    );
 
-            if (isStatusChanged) {
-                if (newStatus === "DOWN") {
-                    await tx.incident.create({
-                        data: {
-                            monitorId: monitor.id,
-                            cause: result.errorMessage,
-                            startedAt: now,
-                        },
-                    });
-                } else if (newStatus === "UP") {
-                    const openIncident = await tx.incident.findFirst({
-                        where: { monitorId: monitor.id, resolvedAt: null },
-                        orderBy: { startedAt: "desc" },
-                    });
+    const previousStatus = monitor.status;
+    const newStatus = result.status;
+    const isStatusChanged = previousStatus !== newStatus && previousStatus !== "UNKNOWN";
 
-                    if (openIncident) {
-                        await tx.incident.update({
-                            where: { id: openIncident.id },
-                            data: { resolvedAt: now },
-                        });
-                    }
-                }
-            }
+    await prisma.$transaction(async (tx) => {
+        await tx.monitorCheck.create({
+            data: {
+                monitorId: monitor.id,
+                statusCode: result.statusCode,
+                responseTimeMs: result.responseTimeMs,
+                status: newStatus,
+                errorMessage: result.errorMessage,
+            },
         });
 
-        await invalidateMonitorCache(monitor.organizationId, monitor.id);
+        await tx.monitor.update({
+            where: { id: monitor.id },
+            data: {
+                status: newStatus,
+                lastCheckedAt: now,
+            },
+        });
 
-        if (isStatusChanged && monitor.webhookUrl) {
-            sendWebhookNotification(monitor.webhookUrl, {
-                monitorName: monitor.name,
-                targetUrl: monitor.target,
-                status: newStatus as "UP" | "DOWN",
-                errorMessage: result.errorMessage,
-                responseTimeMs: result.responseTimeMs,
-            });
+        if (isStatusChanged) {
+            if (newStatus === "DOWN") {
+                await tx.incident.create({
+                    data: {
+                        monitorId: monitor.id,
+                        cause: result.errorMessage,
+                        startedAt: now,
+                    },
+                });
+            } else if (newStatus === "UP") {
+                const openIncident = await tx.incident.findFirst({
+                    where: { monitorId: monitor.id, resolvedAt: null },
+                    orderBy: { startedAt: "desc" },
+                });
+
+                if (openIncident) {
+                    await tx.incident.update({
+                        where: { id: openIncident.id },
+                        data: { resolvedAt: now },
+                    });
+                }
+            }
         }
     });
 
-    await Promise.allSettled(checkPromises);
+    await invalidateMonitorCache(monitor.organizationId, monitor.id);
+
+    if (isStatusChanged && monitor.webhookUrl) {
+        sendWebhookNotification(monitor.webhookUrl, {
+            monitorName: monitor.name,
+            targetUrl: monitor.target,
+            status: newStatus as "UP" | "DOWN",
+            errorMessage: result.errorMessage,
+            responseTimeMs: result.responseTimeMs,
+        });
+    }
 }

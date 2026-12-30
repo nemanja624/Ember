@@ -1,7 +1,8 @@
 import { describe, it as test, expect, vi, beforeEach } from "vitest";
 
-const { mockPingMonitor } = vi.hoisted(() => ({
+const { mockPingMonitor, mockQueueAdd } = vi.hoisted(() => ({
   mockPingMonitor: vi.fn(),
+  mockQueueAdd: vi.fn(),
 }));
 
 vi.mock("../../../worker/worker.checker.js", () => ({
@@ -16,15 +17,41 @@ vi.mock("../../../shared/redis.js", () => ({
   },
 }));
 
-import { runHealthcheckCycle } from "../../../worker/worker.healthcheck.service.js"; 
+vi.mock("../../../worker/monitor.queue.js", () => ({
+  monitorQueue: {
+    add: mockQueueAdd,
+  },
+}));
+
+import { enqueueDueMonitors, processMonitorCheck } from "../../../worker/worker.healthcheck.service.js";
 import { prisma } from "../../../shared/prisma.js";
 
-describe("runHealthcheckCycle", () => {
+describe("worker healthcheck service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  test("processes monitors and creates an incident", async () => {
+  test("enqueueDueMonitors adds due monitors to the BullMQ queue", async () => {
+    const mockMonitor = {
+      id: "mon-1",
+      intervalSeconds: 60,
+      isActive: true,
+      lastCheckedAt: null,
+    };
+
+    vi.spyOn(prisma.monitor, "findMany").mockResolvedValue([mockMonitor as any]);
+    mockQueueAdd.mockResolvedValue({} as any);
+
+    await enqueueDueMonitors();
+
+    expect(mockQueueAdd).toHaveBeenCalledWith(
+      "check-monitor",
+      { monitorId: "mon-1" },
+      { jobId: "mon-1" },
+    );
+  });
+
+  test("processMonitorCheck processes a monitor and creates an incident", async () => {
     const mockMonitor = {
       id: "mon-1",
       organizationId: "org-1",
@@ -46,7 +73,7 @@ describe("runHealthcheckCycle", () => {
       errorMessage: "Expected status 200, but got 500",
     });
 
-    vi.spyOn(prisma.monitor, "findMany").mockResolvedValue([mockMonitor as any]);
+    vi.spyOn(prisma.monitor, "findUnique").mockResolvedValue(mockMonitor as any);
     vi.spyOn(prisma.monitorCheck, "create").mockResolvedValue({} as any);
     vi.spyOn(prisma.incident, "create").mockResolvedValue({} as any);
     vi.spyOn(prisma.incident, "findFirst").mockResolvedValue(null);
@@ -59,7 +86,7 @@ describe("runHealthcheckCycle", () => {
       return arg;
     });
 
-    await runHealthcheckCycle();
+    await processMonitorCheck("mon-1");
 
     expect(prisma.monitorCheck.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

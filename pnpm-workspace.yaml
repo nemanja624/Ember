@@ -5,4 +5,5 @@ allowBuilds:
   '@prisma/engines': true
   bcrypt: true
   esbuild: false
+  msgpackr-extract: true
   prisma: true

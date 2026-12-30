@@ -1,30 +1,52 @@
 import "dotenv/config";
+import { Worker } from "bullmq";
 import { prisma } from "../shared/prisma.js";
-import { runHealthcheckCycle } from "./worker.healthcheck.service.js";
+import { redis } from "../shared/redis.js";
+import { bullConnection, MONITOR_QUEUE_NAME, monitorQueue, type MonitorCheckJobData } from "./monitor.queue.js";
+import { enqueueDueMonitors, processMonitorCheck } from "./worker.healthcheck.service.js";
 
 const TICK_INTERVAL_MS = 5000;
-let isRunning = false;
+let isScheduling = false;
+
+const worker = new Worker<MonitorCheckJobData>(
+    MONITOR_QUEUE_NAME,
+    async (job) => {
+        await processMonitorCheck(job.data.monitorId);
+    },
+    {
+        connection: bullConnection,
+        concurrency: 10,
+    },
+);
+
+worker.on("failed", (job, err) => {
+    console.error(`Job ${job?.id} failed: `, err.message);
+});
+
+worker.on("error", (err) => {
+    console.error("BullMQ worker error: ", err.message);
+});
 
 async function tick() {
-    if (isRunning) {
-        console.warn("Last cycle is still running, skipping this tick...");
+    if (isScheduling) {
+        console.warn("Last scheduling tick is still running, skipping...");
         return;
     }
 
-    isRunning = true;
+    isScheduling = true;
 
     try {
-        await runHealthcheckCycle();
-    }
+        await enqueueDueMonitors();
+    } 
     catch (err) {
-        console.error("Critical error in healthcheck cycle:", err);
-    }
+        console.error("Critical error in scheduler tick: ", err);
+    } 
     finally {
-        isRunning = false;
+        isScheduling = false;
     }
 }
 
-console.log("PulseCheck Worker started successfully...");
+console.log("PulseCheck BullMQ Worker started successfully...");
 
 tick();
 const intervalId = setInterval(tick, TICK_INTERVAL_MS);
@@ -35,17 +57,19 @@ async function shutdown(signal: string) {
     clearInterval(intervalId);
 
     try {
+        await worker.close();
+        await monitorQueue.close();
         await prisma.$disconnect();
-        console.log("Prisma connection is closed. Process finished successfully.");
+        await redis.quit().catch(() => {});
+
+        console.log("Worker, Queue, Prisma and Redis closed. Process finished.");
         process.exit(0);
-    }
+    } 
     catch (err) {
-        console.error("Error trying to close the connection to database:", err);
+        console.error("Error during worker shutdown: ", err);
         process.exit(1);
     }
 }
 
-// waiting for OS signals
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
-
