@@ -8,6 +8,14 @@ vi.mock("../../../worker/worker.checker.js", () => ({
   pingMonitor: mockPingMonitor,
 }));
 
+vi.mock("../../../shared/redis.js", () => ({
+  redis: {
+    get: vi.fn(),
+    set: vi.fn(),
+    del: vi.fn(),
+  },
+}));
+
 import { runHealthcheckCycle } from "../../../worker/worker.healthcheck.service.js"; 
 import { prisma } from "../../../shared/prisma.js";
 
@@ -19,6 +27,7 @@ describe("runHealthcheckCycle", () => {
   test("processes monitors and creates an incident", async () => {
     const mockMonitor = {
       id: "mon-1",
+      organizationId: "org-1",
       name: "Test API",
       target: "https://api.test.com",
       expectedStatus: 200,

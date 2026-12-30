@@ -1,6 +1,7 @@
 import { prisma } from "../shared/prisma.js";
 import { pingMonitor } from "./worker.checker.js";
 import { sendWebhookNotification } from "./notifier.service.js";
+import { invalidateMonitorCache } from "../monitor/monitor.service.js";
 
 export async function runHealthcheckCycle() {
     const now = new Date();
@@ -77,6 +78,8 @@ export async function runHealthcheckCycle() {
                 }
             }
         });
+
+        await invalidateMonitorCache(monitor.organizationId, monitor.id);
 
         if (isStatusChanged && monitor.webhookUrl) {
             sendWebhookNotification(monitor.webhookUrl, {
